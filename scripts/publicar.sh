@@ -81,7 +81,7 @@ for f in "${APKS[@]}"; do
 done
 
 echo "== painel web (gh-pages)"
-git -C "$PAGES" pull -q --ff-only
+git -C "$PAGES" pull -q --ff-only origin gh-pages
 find "$PAGES" -mindepth 1 -maxdepth 1 ! -name .git ! -name teste -exec rm -rf {} +
 cp -r "$SAIDA/web/." "$PAGES/"
 rm -rf "$PAGES/teste" && mkdir -p "$PAGES/teste" && cp -r "$SAIDA/web-teste/." "$PAGES/teste/"
