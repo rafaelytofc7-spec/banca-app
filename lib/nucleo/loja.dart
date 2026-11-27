@@ -294,6 +294,15 @@ class Loja extends ChangeNotifier {
     return null;
   }
 
+  /// Pode mandar a fila: pronto, ou travado por versão num aparelho que já tinha entrado.
+  bool get podeEnviar => fase == Fase.pronto || (fase == Fase.bloqueadoVersao && entrouAntes);
+
+  /// Registros deste aparelho que ainda vão subir (os recusados pelo servidor ficam de fora).
+  int get pendentesEnvio => fila.where((o) => o['erro'] == null).length;
+
+  /// Versão exigida é maior que a deste app.
+  Linha? get versaoExigida => versao[chaveVersao];
+
   Future<void> checarVersao() async {
     try {
       final data = await cliente.from('v3_app_versao').select();
@@ -302,6 +311,8 @@ class Loja extends ChangeNotifier {
       if (v != null && (v['minima'] as num) > versaoCode) {
         fase = Fase.bloqueadoVersao;
         _mudar();
+        // Antes de travar de vez: o que está na fila deste aparelho continua subindo (nenhuma venda se perde).
+        if (pendentesEnvio > 0) unawaited(enviarFila());
       } else if (fase == Fase.bloqueadoVersao) {
         fase = Fase.iniciando;
         _mudar();
@@ -572,7 +583,7 @@ class Loja extends ChangeNotifier {
 
   bool _enviandoAgora = false;
   Future<void> enviarFila() async {
-    if (_enviandoAgora || fase != Fase.pronto) return;
+    if (_enviandoAgora || !podeEnviar) return;
     _enviandoAgora = true;
     enviando = fila.any((o) => o['erro'] == null);
     _mudar();

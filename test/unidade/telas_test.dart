@@ -158,6 +158,30 @@ void main() {
     expect(find.byKey(const Key('registrar')), findsNothing);
   });
 
+  testWidgets('Versão antiga com vendas na fila: espera subir antes de liberar "Atualizar agora"', (t) async {
+    final l = await lojaFalsa();
+    l.enfileirar('venda', {'id': 'vx', 'total': 5.0, 'forma': 'pix', 'criado_em': agoraIso()});
+    l.versao = {'banca-android': {'plataforma': 'banca-android', 'minima': 99999, 'atual': 99999, 'nome_atual': '9.9', 'url': 'https://example.com/banca.apk'}};
+    l.fase = Fase.bloqueadoVersao;
+    l.online = true;
+    t.view.physicalSize = const Size(420, 860);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(BancaApp(loja: l));
+    await t.pump(const Duration(milliseconds: 500)); // barra de "enviando" anima sem parar
+    expect(find.byKey(const Key('nova-versao-fila')), findsOneWidget);
+    expect(find.textContaining('Enviando 1 registro'), findsOneWidget);
+    expect(t.widget<ButtonStyleButton>(find.ancestor(of: find.text('Atualizar agora'), matching: find.bySubtype<ButtonStyleButton>())).enabled, isFalse);
+    // sem internet: libera e avisa que as vendas ficam guardadas
+    l.online = false;
+    l.notifyListeners();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('ficam guardados neste aparelho'), findsOneWidget);
+    expect(t.widget<ButtonStyleButton>(find.ancestor(of: find.text('Atualizar agora'), matching: find.bySubtype<ButtonStyleButton>())).enabled, isTrue);
+    expect(find.text('Baixar pelo navegador'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('Sem membro: tela de ligar aparelho com código', (t) async {
     final l = await lojaFalsa();
     l.fase = Fase.precisaCodigo;

@@ -213,6 +213,41 @@ void main() {
     teste.dispose();
   });
 
+  test('Atualização obrigatória: a fila deste aparelho termina de subir antes de travar (nenhuma venda se perde)', () async {
+    caixa.simularOffline = true;
+    final v = novoId();
+    caixa.enfileirar('venda', {'id': v, 'total': 2.5, 'forma': 'dinheiro', 'criado_em': agoraIso()});
+    vendasDoTeste.add(v);
+    expect(caixa.pendentesEnvio, greaterThanOrEqualTo(1));
+    caixa.aplicarVersoes([{'plataforma': 'banca-android', 'minima': 99999, 'atual': 99999, 'nome_atual': '9.9.9', 'url': null}]);
+    expect(caixa.fase, Fase.bloqueadoVersao);
+    expect(caixa.podeEnviar, isTrue);
+    caixa.simularOffline = false;
+    await caixa.enviarFila();
+    await esperar(() => !caixa.fila.any((o) => (o['dados'] as Map)['id'] == v), oque: 'fila esvaziar travado');
+    final s = await cCaixa.from('v3_vendas').select('id').eq('loja_id', lojaTeste).eq('id', v);
+    expect(s.length, 1, reason: 'venda subiu mesmo com o app travado pela versão');
+    caixa.fase = Fase.pronto;
+    await caixa.checarVersao();
+    expect(caixa.fase, Fase.pronto, reason: 'linha real do servidor não trava 1.2.0');
+  });
+
+  test('Publicar versão: sem a chave certa o servidor recusa (ninguém força versão pelo app)', () async {
+    Future<String> tentar(SupabaseClient c, String plat) async {
+      try {
+        await c.rpc('v3_publicar_versao', params: {'p_chave': 'errada', 'p_plataforma': plat, 'p_code': 99999, 'p_nome': 'x'});
+        return 'ok';
+      } on PostgrestException catch (e) {
+        return e.message;
+      }
+    }
+    expect(await tentar(cCaixa, 'banca-android'), isNot('ok'));
+    final chave = File('$segredos/controle-vendas/supabase-publishable.key').readAsStringSync().trim();
+    final anon = SupabaseClient(url, chave, authOptions: const AuthClientOptions(autoRefreshToken: false));
+    expect(await tentar(anon, 'banca-android'), contains('sem_acesso'));
+    expect(await tentar(anon, 'android'), contains('sem_acesso'));
+  });
+
   test('Promoção: Admin aplica preço promocional e o Caixa vende pelo preço da promoção', () async {
     final preco = n(admin.produtos[pid]!['preco'])!;
     final promo = arredondar(preco * 0.85);

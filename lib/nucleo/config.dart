@@ -7,8 +7,8 @@ class Config {
   static const supabaseKey = String.fromEnvironment('SUPABASE_KEY');
   static const loja = String.fromEnvironment('BANCA_LOJA', defaultValue: 'ensaio');
   static const nomeLoja = String.fromEnvironment('BANCA_NOME_LOJA', defaultValue: 'Minha loja');
-  static const versaoCode = 40200;
-  static const versaoNome = '1.1.0';
+  static const versaoCode = 40300;
+  static const versaoNome = '1.2.0';
   /// Só para testes automáticos: o navegador se passa por celular (entra sozinho como Caixa).
   static const fingirAndroid = bool.fromEnvironment('BANCA_E2E_ANDROID');
   static const e2e = bool.fromEnvironment('BANCA_E2E');
