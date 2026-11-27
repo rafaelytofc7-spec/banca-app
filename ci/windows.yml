@@ -1,0 +1,48 @@
+# Build do Banca para Windows (.exe) no GitHub Actions (grátis em repositório público).
+# Para ativar: mova este arquivo para .github/workflows/windows.yml (precisa da permissão "workflow" no token do gh)
+# e cadastre os segredos do repositório: SUPABASE_KEY (chave publicável), BANCA_LOJA e BANCA_NOME_LOJA.
+name: Windows
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - name: Config do build (fora do repositório)
+        shell: pwsh
+        env:
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          BANCA_LOJA: ${{ secrets.BANCA_LOJA }}
+          BANCA_NOME_LOJA: ${{ secrets.BANCA_NOME_LOJA }}
+        run: |
+          $cfg = @{ SUPABASE_URL = 'https://zmsertdphnhaontkojqa.supabase.co'; SUPABASE_KEY = $env:SUPABASE_KEY; BANCA_LOJA = $env:BANCA_LOJA; BANCA_NOME_LOJA = $env:BANCA_NOME_LOJA }
+          $cfg | ConvertTo-Json | Set-Content -Encoding utf8 config/loja.json
+      - run: flutter pub get
+      - run: flutter test test/unidade
+      - run: flutter build windows --release --dart-define-from-file=config/loja.json
+      - name: Empacotar
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Banca-windows.zip
+          (Get-FileHash Banca-windows.zip -Algorithm SHA256).Hash.ToLower() + "  Banca-windows.zip" | Set-Content Banca-windows.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Banca-windows
+          path: |
+            Banca-windows.zip
+            Banca-windows.zip.sha256
+      - name: Anexar à release da tag
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" Banca-windows.zip Banca-windows.zip.sha256 --clobber

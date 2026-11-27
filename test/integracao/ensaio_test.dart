@@ -186,6 +186,7 @@ void main() {
     expect(r, isNotNull);
     expect(r!.reenviadas, greaterThanOrEqualTo(1));
     await caixa.enviarFila();
+    await esperar(() => !caixa.fila.any((o) => (o['dados'] as Map)['id'] == v), oque: 'fila esvaziar');
     final s = await cCaixa.from('v3_vendas').select('id').eq('loja_id', lojaTeste).eq('id', v);
     expect(s.length, 1, reason: 'servidor recebeu a venda reenviada');
   });

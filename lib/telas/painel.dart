@@ -37,7 +37,7 @@ class TelaPainel extends StatelessWidget {
     }
     final topL = top.values.toList()..sort((a, b) => b.$3.compareTo(a.$3));
     final abertas = l.encomendas.values.where((e) => e['excluido'] != true && ['pendente', 'separando', 'pronta'].contains(e['status'])).toList()
-      ..sort((a, b) => (a['entrega_em'] ?? '9').compareTo(b['entrega_em'] ?? '9'));
+      ..sort((a, b) => (a['data_entrega'] ?? '9').compareTo(b['data_entrega'] ?? '9'));
     final novasPromo = l.promocoes.values.where((p) => p['status'] == 'nova').length;
     final baixo = ativos(l.produtos).where((p) {
       final c = l.custos[p['id']];
@@ -83,7 +83,7 @@ class TelaPainel extends StatelessWidget {
           if (topL.isEmpty) const Text('Nenhuma venda com item ainda.', style: TextStyle(color: Cores.sub)),
         ]),
         _bloco(w, 'Encomendas abertas (${abertas.length})', [
-          for (final e in abertas.take(8)) _linha('${e['cliente_nome'] ?? 'Cliente'}', '${e['entrega_em'] != null ? dataCurta(diaSP(e['entrega_em'])) : 'sem data'} · ${e['status']}'),
+          for (final e in abertas.take(8)) _linha('${e['cliente'] ?? 'Cliente'}', '${(e['data_entrega'] as String?)?.isNotEmpty == true ? dataCurta((e['data_entrega'] as String).substring(0, 10)) : 'sem data'} · ${e['status']}'),
           if (abertas.isEmpty) const Text('Nenhuma.', style: TextStyle(color: Cores.sub)),
           TextButton(onPressed: () => CascaState.de(context)?.ir(Tela.encomendas), child: const Text('Ver encomendas')),
         ]),
