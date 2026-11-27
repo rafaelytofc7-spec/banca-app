@@ -3,6 +3,7 @@ import '../nucleo/config.dart';
 import '../nucleo/produtos.dart';
 import '../nucleo/util.dart';
 import '../ui/comum.dart';
+import 'conta_troco.dart';
 import '../ui/leitor.dart';
 import '../ui/tema.dart';
 
@@ -251,6 +252,13 @@ class _TelaCaixaState extends State<TelaCaixa> {
             Text('Caixa', style: titulo(28)),
             const SizedBox(width: 12),
             TextButton.icon(key: const Key('operador'), onPressed: () => perguntarOperador(context), icon: const Icon(Icons.person_outline), label: Text(l.operador.isEmpty ? 'Quem está no caixa?' : l.operador)),
+            const Spacer(),
+            FilledButton.tonalIcon(
+              key: const Key('abrir-calculadora'),
+              onPressed: () => abrirCalculadora(context, totalVenda: total > 0 ? total : null),
+              icon: const Icon(Icons.calculate_outlined),
+              label: const Text('Calculadora e troco'),
+            ),
           ]),
         ),
         Expanded(
@@ -269,6 +277,12 @@ class _TelaCaixaState extends State<TelaCaixa> {
     }
     return Column(children: [
       Topo(titulo_: 'Caixa', sub: sub, acoes: [
+        IconButton(
+          key: const Key('abrir-calculadora'),
+          tooltip: 'Calculadora e troco',
+          onPressed: () => abrirCalculadora(context, totalVenda: total > 0 ? total : null),
+          icon: const Icon(Icons.calculate_outlined, color: Colors.white),
+        ),
         IconButton(key: const Key('operador'), onPressed: () => perguntarOperador(context), icon: const Icon(Icons.person_outline, color: Colors.white)),
       ]),
       Expanded(

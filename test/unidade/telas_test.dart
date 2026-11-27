@@ -182,6 +182,98 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('Calculadora e troco: conta vira total do troco, notas, falta, histórico; abre do Caixa com o total da venda', (t) async {
+    final l = await lojaFalsa();
+    l.operador = 'Ana';
+    await abrir(t, l);
+    // venda de 12,50 no caixa → abre a calculadora já com o total
+    for (final k in ['1', '2', '5', '0']) {
+      await t.tap(find.byKey(Key('tecla-$k')));
+    }
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('abrir-calculadora')));
+    await t.pumpAndSettle();
+    expect(find.text('TOTAL DA VENDA'), findsOneWidget);
+    await t.ensureVisible(find.byKey(const Key('calc-resultado')));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(find.byKey(const Key('calc-resultado'))).data, 'R\$ 12,50');
+    await t.ensureVisible(find.byKey(const Key('nota-20')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('nota-20')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('troco-valor')));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(find.byKey(const Key('troco-valor'))).data, 'R\$ 7,50');
+    // fecha: o carrinho/valor do Caixa continua lá
+    await t.tap(find.byKey(const Key('calc-fechar')));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(find.byKey(const Key('total'))).data, 'R\$ 12,50');
+
+    // pela navegação: soma de itens → o resultado já é o total do troco
+    await t.tap(find.byKey(const Key('nav-mais')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('mais-calculadora')));
+    await t.pumpAndSettle();
+    Future<void> ver(Key k) async {
+      for (var i = 0; i < 3 && find.byKey(k).evaluate().isEmpty; i++) {
+        await t.drag(find.byType(Scrollable).first, const Offset(0, 600));
+        await t.pumpAndSettle();
+      }
+      await t.ensureVisible(find.byKey(k));
+      await t.pumpAndSettle();
+    }
+    Future<void> teclas(String s) async {
+      for (final k in s.split(' ')) {
+        await t.ensureVisible(find.byKey(Key('calc-$k')));
+        await t.tap(find.byKey(Key('calc-$k')));
+        await t.pump();
+      }
+    }
+    await teclas('8 , 9 9 + 3 , 4 9 + 0 , 1 + 0 , 2');
+    await t.pumpAndSettle();
+    await ver(const Key('calc-resultado'));
+    expect(t.widget<Text>(find.byKey(const Key('calc-resultado'))).data, 'R\$ 12,78');
+    await ver(const Key('calc-resultado'));
+    expect(find.byKey(const Key('troco-total')), findsNothing, reason: 'no celular o total do troco é o próprio visor');
+    await ver(const Key('nota-10'));
+    await t.tap(find.byKey(const Key('nota-10')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('falta R\$ 2,78'), findsOneWidget);
+    await ver(const Key('nota-5'));
+    await t.tap(find.byKey(const Key('nota-5')));
+    await t.pumpAndSettle();
+    await ver(const Key('troco-valor'));
+    expect(t.widget<Text>(find.byKey(const Key('troco-valor'))).data, 'R\$ 2,22');
+    expect(find.byKey(const Key('troco-notas')), findsOneWidget);
+    // "=" grava a conta no histórico
+    await teclas('=');
+    await t.pumpAndSettle();
+    // digitar o pago no teclado
+    await ver(const Key('troco-pago'));
+    await t.tap(find.byKey(const Key('troco-pago')));
+    await t.pump();
+    await teclas('2 0 , 5');
+    await t.pumpAndSettle();
+    await ver(const Key('troco-valor'));
+    expect(t.widget<Text>(find.byKey(const Key('troco-valor'))).data, 'R\$ 7,72');
+    await t.ensureVisible(find.byKey(const Key('novo-cliente')));
+    await t.tap(find.byKey(const Key('novo-cliente')));
+    await t.pumpAndSettle();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await t.pumpAndSettle();
+    // troco da venda (gravado ao fechar), a conta "=" e o troco do "Próximo cliente"
+    expect(l.historicoCalc.itens.map((i) => i.troco ?? i.resultado).toList(), [772, 1278, 750]);
+    await t.ensureVisible(find.byKey(const Key('calc-historico')));
+    expect(find.text('Troco R\$ 7,72'), findsOneWidget);
+    expect(find.text('apaga em 10 min'), findsNWidgets(3));
+    await t.tap(find.byKey(const Key('historico-limpar')));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await t.pumpAndSettle();
+    expect(l.historicoCalc.itens, isEmpty);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Sem membro: tela de ligar aparelho com código', (t) async {
     final l = await lojaFalsa();
     l.fase = Fase.precisaCodigo;

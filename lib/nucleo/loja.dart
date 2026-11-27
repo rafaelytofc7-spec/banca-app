@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase/supabase.dart';
 import 'banco.dart';
+import 'contas.dart';
 import 'calc.dart';
 import 'config.dart';
 import 'util.dart';
@@ -55,6 +56,9 @@ class Loja extends ChangeNotifier {
         chaveVersao = chaveVersao ?? Config.chaveVersao;
 
   final Banco db;
+
+  /// Histórico da calculadora/troco: só neste aparelho (prefs locais), apaga cada item em 10 min.
+  late final HistoricoCalc historicoCalc = HistoricoCalc(ler: () => db.pref('calc_historico'), gravar: (s) => db.definirPref('calc_historico', s));
   final SupabaseClient cliente;
   final String loja, plataforma, chaveVersao;
   final int versaoCode;
@@ -146,6 +150,7 @@ class Loja extends ChangeNotifier {
       await db.limparDiario(limite);
       diario = await db.lerDiario();
       operador = await db.pref('operador') ?? '';
+      unawaited(historicoCalc.carregar()); // apaga o que já passou de 10 min
       operadoresRecentes = List<String>.from(jsonDecode(await db.pref('operadores') ?? '[]'));
       entrouAntes = await db.pref('entrou') == '1';
       final est = await db.pref('estado');

@@ -4,6 +4,7 @@ import '../nucleo/loja.dart';
 import '../telas/ajustes.dart';
 import '../telas/calendario.dart';
 import '../telas/caixa.dart';
+import '../telas/conta_troco.dart';
 import '../telas/chegou.dart';
 import '../telas/contagem.dart';
 import '../telas/encomendas.dart';
@@ -17,7 +18,7 @@ import '../telas/relatorios.dart';
 import 'comum.dart';
 import 'tema.dart';
 
-enum Tela { painel, calendario, caixa, produtos, chegou, encomendas, promocoes, precos, relatorios, fornecedores, contagem, ajustes, mais }
+enum Tela { painel, calendario, caixa, calculadora, produtos, chegou, encomendas, promocoes, precos, relatorios, fornecedores, contagem, ajustes, mais }
 
 const soAdmin = {Tela.painel, Tela.fornecedores, Tela.contagem, Tela.promocoes, Tela.precos};
 
@@ -25,6 +26,7 @@ const nomesTela = {
   Tela.painel: ('Painel', Icons.dashboard_outlined),
   Tela.calendario: ('Calendário de vendas', Icons.calendar_view_month),
   Tela.caixa: ('Caixa', Icons.point_of_sale),
+  Tela.calculadora: ('Calculadora e troco', Icons.calculate_outlined),
   Tela.produtos: ('Produtos', Icons.eco_outlined),
   Tela.chegou: ('Chegou mercadoria', Icons.inventory_2_outlined),
   Tela.encomendas: ('Encomendas', Icons.assignment_outlined),
@@ -98,6 +100,7 @@ class CascaState extends State<Casca> {
         Tela.painel => const TelaPainel(),
         Tela.calendario => const TelaCalendario(),
         Tela.caixa => const TelaCaixa(),
+        Tela.calculadora => const TelaCalculadora(),
         Tela.produtos => const TelaProdutos(),
         Tela.chegou => const TelaChegou(),
         Tela.encomendas => const TelaEncomendas(),
@@ -197,7 +200,7 @@ class TelaMais extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.loja;
-    final itens = [Tela.painel, Tela.calendario, Tela.promocoes, Tela.precos, Tela.relatorios, Tela.fornecedores, Tela.contagem, Tela.ajustes]
+    final itens = [Tela.calculadora, Tela.painel, Tela.calendario, Tela.promocoes, Tela.precos, Tela.relatorios, Tela.fornecedores, Tela.contagem, Tela.ajustes]
         .where((x) => l.admin || !soAdmin.contains(x));
     return Column(children: [
       const Topo(titulo_: 'Mais'),

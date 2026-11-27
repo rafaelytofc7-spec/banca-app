@@ -19,7 +19,10 @@ Future<void> main() async {
   // internet some/volta
   Connectivity().onConnectivityChanged.listen((r) => loja.definirOnline(!r.contains(ConnectivityResult.none)));
   // voltou para o app: reconecta e envia a fila
-  AppLifecycleListener(onResume: () => unawaited(loja.reconectar()));
+  AppLifecycleListener(onResume: () {
+    unawaited(loja.reconectar());
+    unawaited(loja.historicoCalc.purgar());
+  });
   runApp(BancaApp(loja: loja));
   unawaited(loja.iniciar());
 }

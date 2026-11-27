@@ -3,7 +3,7 @@
 **Vendas, estoque e caixa — offline primeiro.** App em Flutter (Android, Windows e web) para uma loja pequena:
 caixa com leitor de código de barras e venda rápida só com valor, chegada de mercadoria com custo efetivo,
 calculadora de preço (margem padrão 35%, arredondamento ,49/,99), fornecedores com histórico diário de custo,
-sugestões de promoção, encomendas, contagem inicial de estoque, relatório diário, calendário de vendas (dia, semana, mês, ano, médias e soma total) e painel no computador.
+sugestões de promoção, encomendas, contagem inicial de estoque, relatório diário, calendário de vendas (dia, semana, mês, ano, médias e soma total), calculadora com troco (histórico local que apaga em 10 min) e painel no computador.
 
 - Funciona sem internet: tudo fica no aparelho (SQLite) e sobe sozinho quando a conexão volta.
 - Tempo real entre aparelhos (Supabase Realtime).
@@ -17,9 +17,9 @@ sugestões de promoção, encomendas, contagem inicial de estoque, relatório di
 ## Baixar
 
 - Android: [Releases](https://github.com/rafaelytofc7-spec/banca-app/releases/latest)
-  - `Banca-1.2.0-arm64-v8a.apk` (~30 MB, quase todo celular de 2017 para cá)
-  - `Banca-1.2.0-armeabi-v7a.apk` (~26 MB, celulares antigos/32 bits)
-  - `Banca-1.2.0.apk` (~82 MB, universal — serve em qualquer um)
+  - `Banca-1.3.0-arm64-v8a.apk` (~30 MB, quase todo celular de 2017 para cá)
+  - `Banca-1.3.0-armeabi-v7a.apk` (~26 MB, celulares antigos/32 bits)
+  - `Banca-1.3.0.apk` (~82 MB, universal — serve em qualquer um)
 - Painel no PC (navegador): https://rafaelytofc7-spec.github.io/banca-app/ (entra com convite QR ou código de recuperação de Admin)
 - Versão de teste (loja de ensaio): https://rafaelytofc7-spec.github.io/banca-app/teste/
 - Windows (.exe): o build automático está em [`ci/windows.yml`](ci/windows.yml). Para ativar, mova para `.github/workflows/` (precisa da permissão `workflow`) e cadastre os segredos `SUPABASE_KEY`, `BANCA_LOJA` e `BANCA_NOME_LOJA`.
