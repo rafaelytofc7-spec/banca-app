@@ -16,7 +16,7 @@ Future<Loja> lojaFalsa({String papel = 'caixa', String plataforma = 'android'}) 
     cliente: SupabaseClient('http://127.0.0.1:9', 'x', authOptions: const AuthClientOptions(autoRefreshToken: false)),
     loja: 'ensaio',
     plataforma: plataforma,
-    versaoCode: 40001,
+    versaoCode: 40100,
     chaveVersao: 'banca-$plataforma',
   );
   l.simularOffline = true;

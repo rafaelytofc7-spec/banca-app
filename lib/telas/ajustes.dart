@@ -190,7 +190,7 @@ class _ConvitesState extends State<_Convites> {
       key: const Key('convites'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Ligar outro aparelho', style: titulo(17)),
-        const Text('Celulares com o APK entram sozinhos como Caixa (lojas de teste). Para o PC, a web ou para fazer outro Admin, gere um convite (vale 10 minutos).', style: TextStyle(color: Cores.sub)),
+        const Text('Celulares com o APK entram sozinhos como Caixa. Para o PC, a web ou para fazer outro Admin, gere um convite (vale 10 minutos).', style: TextStyle(color: Cores.sub)),
         const SizedBox(height: 8),
         Row(children: [
           SegmentedButton<String>(
