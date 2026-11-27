@@ -12,6 +12,12 @@ sugestões de promoção, encomendas, contagem inicial de estoque, relatório di
 - Preço, fornecedores, promoções e contagem são só do Admin — protegido no servidor (RLS + funções), não só na tela.
 - Atualização obrigatória pela tabela de versões (`banca-android`, `banca-web`, `banca-windows`).
 
+## Baixar (versão de teste)
+
+- Android: [Releases](https://github.com/rafaelytofc7-spec/banca-app/releases) — `Banca-1.0.0-teste.1.apk` (+ `.sha256`)
+- Painel no PC (navegador): https://rafaelytofc7-spec.github.io/banca-app/
+- Windows (.exe): o build automático está em [`ci/windows.yml`](ci/windows.yml). Para ativar, mova para `.github/workflows/` (precisa da permissão `workflow`) e cadastre os segredos `SUPABASE_KEY`, `BANCA_LOJA` e `BANCA_NOME_LOJA`.
+
 ## Build
 
 O nome da loja e a chave publicável **não ficam no código**: vêm de um arquivo de build fora do git.
@@ -19,7 +25,7 @@ O nome da loja e a chave publicável **não ficam no código**: vêm de um arqui
 ```bash
 cp config/loja.exemplo.json config/loja.json   # preencha (o arquivo é ignorado pelo git)
 flutter build apk --release --dart-define-from-file=config/loja.json
-flutter build web --release --dart-define-from-file=config/loja.json --base-href /banca-app/
+flutter build web --release --dart-define-from-file=config/loja-web.local.json --base-href /banca-app/   # sem o nome da loja
 flutter build windows --release --dart-define-from-file=config/loja.json
 ```
 
