@@ -216,8 +216,8 @@ class _TelaCalendarioState extends State<TelaCalendario> {
     final x = c.dia(dia);
     final intensidade = maxDia > 0 ? (x.total / maxDia) : 0.0;
     final futuro = dia.compareTo(hoje) > 0;
-    final cor = x.n == 0 ? Colors.white : Color.lerp(Cores.lima.withValues(alpha: 0.25), Cores.berinjela, intensidade * 0.85)!;
-    final escuro = intensidade > 0.45;
+    final cor = x.n == 0 ? Colors.white : Color.lerp(const Color(0xFFEFE9FB), Cores.berinjela, intensidade * 0.9)!;
+    final escuro = intensidade > 0.5;
     return Material(
       color: cor,
       borderRadius: BorderRadius.circular(10),
@@ -328,7 +328,9 @@ class _TelaCalendarioState extends State<TelaCalendario> {
       ]),
       const SizedBox(height: 10),
       for (final (m, x) in meses)
-        if (x.n > 0 || DateTime.utc(a, m, 1).isBefore(dataDe(diaSP()).add(const Duration(days: 1))))
+        if (x.n > 0 ||
+            (DateTime.utc(a, m, 1).isBefore(dataDe(diaSP()).add(const Duration(days: 1))) &&
+                (c.primeiroDia == null || '$a-${m.toString().padLeft(2, '0')}'.compareTo(c.primeiroDia!.substring(0, 7)) >= 0)))
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Cartao(
