@@ -52,8 +52,10 @@ APKS=("Banca-$VER.apk" "Banca-$VER-arm64-v8a.apk" "Banca-$VER-armeabi-v7a.apk")
 echo "== conferindo assinatura, pacote e versionCode (senão não instala por cima)"
 for f in "${APKS[@]}"; do
   p="$SAIDA/$f"
-  "$BT/apksigner" verify --print-certs "$p" | grep -q "certificate SHA-256 digest: $CERT" || { echo "ASSINATURA DIFERENTE em $f"; exit 1; }
-  "$BT/aapt2" dump badging "$p" | grep -q "package: name='$PACOTE' versionCode='$CODE' versionName='$VER'" || { echo "pacote/versão errados em $f"; exit 1; }
+  assin=$("$BT/apksigner" verify --print-certs "$p")
+  grep -q "certificate SHA-256 digest: $CERT" <<<"$assin" || { echo "ASSINATURA DIFERENTE em $f"; exit 1; }
+  info=$("$BT/aapt2" dump badging "$p")
+  grep -q "package: name='$PACOTE' versionCode='$CODE' versionName='$VER'" <<<"$info" || { echo "pacote/versão errados em $f"; exit 1; }
   "$BT/zipalign" -c -P 16 4 "$p" || { echo "zipalign falhou em $f"; exit 1; }
   (cd "$SAIDA" && sha256sum "$f" > "$f.sha256")
 done
