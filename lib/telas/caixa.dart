@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import '../nucleo/config.dart';
+import '../nucleo/contas.dart';
 import '../nucleo/produtos.dart';
 import '../nucleo/util.dart';
 import '../ui/comum.dart';
-import 'conta_troco.dart';
 import '../ui/leitor.dart';
 import '../ui/tema.dart';
+import 'conta_troco.dart';
 
 class ItemCarrinho {
   ItemCarrinho({required this.produtoId, required this.nome, required this.unidade, required this.quantidade, required this.precoUnit, double? total})
@@ -27,23 +30,89 @@ class TelaCaixa extends StatefulWidget {
 
 class _TelaCaixaState extends State<TelaCaixa> {
   final carrinho = <ItemCarrinho>[];
-  String digitos = '';
+  /// Venda rápida agora é uma conta: 5,49 + 12 × 2 ...
+  final conta = Expressao();
+  bool _aposIgual = false;
+  /// Dinheiro: notas que o cliente deu (centavos) ou valor digitado.
+  final pagoNotas = <int>[];
+  int? pagoDigitado;
   String forma = 'pix';
   final codCtrl = TextEditingController();
   final codFoco = FocusNode();
 
-  double get valorDigitado => (int.tryParse(digitos) ?? 0) / 100;
+  int get valorDigitadoC => (conta.resultado ?? 0) < 0 ? 0 : (conta.resultado ?? 0);
+  double get valorDigitado => valorDigitadoC / 100;
+  int get totalC => (total * 100).round();
+  int get pagoC => pagoDigitado ?? pagoNotas.fold(0, (a, b) => a + b);
+  bool get temPago => forma == 'dinheiro' && pagoC > 0;
+  int get trocoC => trocoCentavos(totalC, pagoC);
   double get total => carrinho.isNotEmpty ? r2(carrinho.fold(0.0, (s, i) => s + i.total) + valorDigitado) : valorDigitado;
 
-  void tecla(String t) => setState(() {
-        if (t == 'C') {
-          digitos = '';
-        } else if (t == '<') {
-          digitos = digitos.isEmpty ? '' : digitos.substring(0, digitos.length - 1);
-        } else if (digitos.length < 8) {
-          digitos = (digitos + t).replaceFirst(RegExp(r'^0+'), '');
-        }
+  void tecla(String t) {
+    final aposIgual = _aposIgual;
+    _aposIgual = false;
+    setState(() {
+      switch (t) {
+        case 'C':
+          if (conta.temConta && conta.resultado != null) {
+            unawaited(context.lojaSemOuvir.historicoCalc.adicionar(tipo: 'conta', texto: conta.texto, resultado: conta.resultado));
+          }
+          conta.limpar();
+        case '<':
+          conta.apagar();
+        case '+' || '−' || '×' || '÷':
+          conta.operador(t);
+        case '%':
+          conta.porcento();
+        case '=':
+          final r = conta.resultado;
+          if (r != null && conta.temConta) {
+            unawaited(context.lojaSemOuvir.historicoCalc.adicionar(tipo: 'conta', texto: '${conta.texto} =', resultado: r));
+            conta.definir(r);
+            _aposIgual = true;
+          }
+        case '00':
+          if (aposIgual) conta.limpar();
+          conta
+            ..digito('0')
+            ..digito('0');
+        default:
+          if (aposIgual) conta.limpar();
+          conta.digito(t);
+      }
+    });
+  }
+
+  void _nota(int c) => setState(() {
+        pagoDigitado = null;
+        pagoNotas.add(c);
       });
+
+  void _zerarPago() => setState(() {
+        pagoDigitado = null;
+        pagoNotas.clear();
+      });
+
+  Future<void> _digitarPago() async {
+    final c = TextEditingController();
+    final v = await showDialog<double>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('Cliente pagou', style: titulo(22)),
+        content: CampoNumero(campoKey: const Key('pago-campo'), controller: c, rotulo: 'Valor que o cliente deu', autofocus: true),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+          FilledButton(key: const Key('pago-ok'), onPressed: () => Navigator.pop(d, lerNumero(c.text)), child: const Text('OK')),
+        ],
+      ),
+    );
+    if (v != null && v > 0) {
+      setState(() {
+        pagoNotas.clear();
+        pagoDigitado = (v * 100).round();
+      });
+    }
+  }
 
   Future<void> adicionarProduto(Linha p, {double? quantidade, double? totalFixo}) async {
     var q = quantidade;
@@ -101,24 +170,15 @@ class _TelaCaixaState extends State<TelaCaixa> {
     final t = total;
     if (t <= 0) return;
     double? recebido, troco;
-    if (forma == 'dinheiro') {
-      final c = TextEditingController();
-      final r = await showDialog<double>(
-        context: context,
-        builder: (d) => AlertDialog(
-          title: Text('Total ${brl(t)}', style: titulo(22)),
-          content: CampoNumero(campoKey: const Key('recebido'), controller: c, rotulo: 'Recebido (opcional)', autofocus: true),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, -1), child: const Text('Sem troco')),
-            FilledButton(key: const Key('recebido-ok'), onPressed: () => Navigator.pop(d, lerNumero(c.text) ?? -1), child: const Text('OK')),
-          ],
-        ),
-      );
-      if (r == null) return;
-      if (r >= t) {
-        recebido = r;
-        troco = r2(r - t);
+    if (forma == 'dinheiro' && pagoC > 0) {
+      if (pagoC < totalC) {
+        final ok = await confirmar(context, 'O cliente pagou ${brlC(pagoC)}, falta ${brlC(totalC - pagoC)}. Registrar mesmo assim?', sim: 'Registrar');
+        if (!ok) return;
+      } else {
+        recebido = pagoC / 100;
+        troco = trocoC / 100;
       }
+      unawaited(l.historicoCalc.adicionar(tipo: 'troco', texto: conta.temConta ? conta.texto : 'Venda', total: totalC, pago: pagoC, troco: trocoC));
     }
     final id = novoId();
     final itens = [
@@ -133,7 +193,10 @@ class _TelaCaixaState extends State<TelaCaixa> {
     l.enfileirar('venda', {'id': id, 'total': t, 'forma': forma, 'recebido': recebido, 'troco': troco, 'criado_em': agoraIso(), if (itens.isNotEmpty) 'itens': itens});
     setState(() {
       carrinho.clear();
-      digitos = '';
+      conta.limpar();
+      pagoNotas.clear();
+      pagoDigitado = null;
+      _aposIgual = false;
     });
     if (mounted) context.aviso(troco != null && troco > 0 ? 'Venda registrada · troco ${brl(troco)}' : 'Venda registrada · ${brl(t)}');
   }
@@ -146,11 +209,29 @@ class _TelaCaixaState extends State<TelaCaixa> {
     final visor = Container(
       key: const Key('visor'),
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+      padding: const EdgeInsets.fromLTRB(18, 8, 14, 10),
       decoration: BoxDecoration(color: Cores.tinta, borderRadius: BorderRadius.circular(24)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(carrinho.isEmpty ? 'Venda rápida (só valor)' : 'Total da venda', style: const TextStyle(color: Colors.white60, fontSize: 13)),
-        FittedBox(fit: BoxFit.scaleDown, child: Text(brl(total), key: const Key('total'), style: titulo(44, peso: FontWeight.w800, cor: Colors.white))),
+        Row(children: [
+          Expanded(child: Text(carrinho.isEmpty ? 'Venda rápida (só valor)' : 'Total da venda', style: const TextStyle(color: Colors.white60, fontSize: 13))),
+          _BotaoHistorico(onUsar: (c) => setState(() => conta.definir(c))),
+        ]),
+        if (!conta.vazia)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              conta.resultado == null ? '${conta.texto}  (÷ 0)' : (conta.temConta ? '${conta.texto} =' : conta.texto),
+              key: const Key('conta-caixa'),
+              maxLines: 2,
+              textAlign: TextAlign.right,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70, fontSize: 16),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(brl(total), key: const Key('total'), style: titulo(40, peso: FontWeight.w800, cor: Colors.white))),
+        ),
         for (final (i, it) in carrinho.indexed)
           Dismissible(
             key: ObjectKey(it),
@@ -167,27 +248,35 @@ class _TelaCaixaState extends State<TelaCaixa> {
         if (carrinho.isNotEmpty && valorDigitado > 0) Text('+ avulso ${brl(valorDigitado)}', style: const TextStyle(color: Colors.white70)),
       ]),
     );
-    final teclado = Column(children: [
-      for (final linha in const [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['C', '0', '<']])
+    Widget tecla_(String t) {
+      final op = const {'÷', '×', '−', '+', '%'}.contains(t);
+      final igual = t == '=';
+      final limpa = t == 'C' || t == '<';
+      return Material(
+        color: igual ? Cores.tangerina : (op ? Cores.berinjela : (limpa ? Cores.fundo3 : Colors.white)),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          key: Key('tecla-$t'),
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => tecla(t),
+          child: SizedBox(
+            height: largo ? 50 : 46,
+            child: Center(
+              child: t == '<'
+                  ? const Icon(Icons.backspace_outlined)
+                  : Text(t, style: titulo(22, peso: FontWeight.w700, cor: igual || op ? Colors.white : Cores.tinta)),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final teclado = Column(key: const Key('teclado-caixa'), children: [
+      for (final linha in const [['C', '<', '%', '÷'], ['7', '8', '9', '×'], ['4', '5', '6', '−'], ['1', '2', '3', '+'], [',', '0', '00', '=']])
         Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.only(bottom: 5),
           child: Row(children: [
-            for (final t in linha)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Material(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      key: Key('tecla-$t'),
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => tecla(t),
-                      child: SizedBox(height: 54, child: Center(child: t == '<' ? const Icon(Icons.backspace_outlined) : Text(t, style: titulo(22, peso: FontWeight.w600)))),
-                    ),
-                  ),
-                ),
-              ),
+            for (final t in linha) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: tecla_(t))),
           ]),
         ),
     ]);
@@ -217,6 +306,90 @@ class _TelaCaixaState extends State<TelaCaixa> {
       onSelectionChanged: (s) => setState(() => forma = s.first),
       showSelectedIcon: false,
     );
+    final falta = temPago && trocoC < 0;
+    final notasTxt = temPago && trocoC > 0
+        ? () {
+            final d = decomporTroco(trocoC);
+            return [for (final e in d.partes.entries) '${e.value}× ${nomeCedula(e.key)}', if (d.resto > 0) '+ ${d.resto}¢'].join(' · ');
+          }()
+        : null;
+    Widget chip(String txt, Key k, VoidCallback? f, {Color? cor}) => Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: ActionChip(
+            key: k,
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+            backgroundColor: cor ?? Colors.white,
+            side: const BorderSide(color: Cores.fundo3),
+            label: Text(txt, style: titulo(15, peso: FontWeight.w700, cor: Cores.berinjela)),
+            onPressed: f,
+          ),
+        );
+    final trocoBox = forma != 'dinheiro'
+        ? const SizedBox.shrink()
+        : Container(
+            key: const Key('troco-caixa'),
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
+            decoration: BoxDecoration(color: Cores.fundo2, borderRadius: BorderRadius.circular(20)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Text('Cliente pagou', style: titulo(14, peso: FontWeight.w700)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    !temPago ? 'toque nas notas' : (pagoDigitado == null && pagoNotas.length > 1 ? '${brlC(pagoC)} (${pagoNotas.map(centavosParaTexto).join(' + ')})' : brlC(pagoC)),
+                    key: const Key('pago-caixa'),
+                    overflow: TextOverflow.ellipsis,
+                    style: titulo(15, peso: FontWeight.w700, cor: temPago ? Cores.berinjela : Cores.sub),
+                  ),
+                ),
+                if (temPago)
+                  IconButton(key: const Key('pago-zerar'), visualDensity: VisualDensity.compact, tooltip: 'Zerar pago', onPressed: _zerarPago, icon: const Icon(Icons.close, size: 20)),
+              ]),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  for (final v in [2, 5, 10, 20, 50, 100, 200]) chip('R\$ $v', Key('nota-$v'), () => _nota(v * 100)),
+                  chip('Exato', const Key('nota-exato'), totalC > 0 ? () => setState(() {
+                        pagoNotas.clear();
+                        pagoDigitado = totalC;
+                      }) : null, cor: Cores.lima.withValues(alpha: 0.6)),
+                  chip('Digitar', const Key('pago-digitar'), _digitarPago),
+                ]),
+              ),
+              if (temPago) ...[
+                const SizedBox(height: 6),
+                Container(
+                  key: const Key('troco-resultado'),
+                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: falta ? Cores.tangerina.withValues(alpha: 0.15) : Cores.lima.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(children: [
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                      Text(falta ? 'FALTA' : 'TROCO', style: titulo(14, peso: FontWeight.w800, cor: falta ? Cores.erro : Cores.berinjela)),
+                      if (notasTxt != null)
+                        SizedBox(
+                          width: 150,
+                          child: Text('Dar: $notasTxt', key: const Key('troco-notas'), maxLines: 2, style: const TextStyle(color: Cores.sub, fontSize: 11, height: 1.2)),
+                        ),
+                    ]),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(brlC(trocoC.abs()), key: const Key('troco-valor'), style: titulo(34, peso: FontWeight.w800, cor: falta ? Cores.erro : Cores.tinta)),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+              ],
+            ]),
+          );
     final botao = FilledButton(
       key: const Key('registrar'),
       style: FilledButton.styleFrom(backgroundColor: Cores.tangerina, minimumSize: const Size.fromHeight(60)),
@@ -252,13 +425,6 @@ class _TelaCaixaState extends State<TelaCaixa> {
             Text('Caixa', style: titulo(28)),
             const SizedBox(width: 12),
             TextButton.icon(key: const Key('operador'), onPressed: () => perguntarOperador(context), icon: const Icon(Icons.person_outline), label: Text(l.operador.isEmpty ? 'Quem está no caixa?' : l.operador)),
-            const Spacer(),
-            FilledButton.tonalIcon(
-              key: const Key('abrir-calculadora'),
-              onPressed: () => abrirCalculadora(context, totalVenda: total > 0 ? total : null),
-              icon: const Icon(Icons.calculate_outlined),
-              label: const Text('Calculadora e troco'),
-            ),
           ]),
         ),
         Expanded(
@@ -269,7 +435,7 @@ class _TelaCaixaState extends State<TelaCaixa> {
             ),
             SizedBox(
               width: 380,
-              child: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 24, 24), children: [teclado, const SizedBox(height: 4), formas, const SizedBox(height: 12), botao]),
+              child: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 24, 24), children: [teclado, const SizedBox(height: 4), formas, trocoBox, const SizedBox(height: 12), botao]),
             ),
           ]),
         ),
@@ -277,22 +443,17 @@ class _TelaCaixaState extends State<TelaCaixa> {
     }
     return Column(children: [
       Topo(titulo_: 'Caixa', sub: sub, acoes: [
-        IconButton(
-          key: const Key('abrir-calculadora'),
-          tooltip: 'Calculadora e troco',
-          onPressed: () => abrirCalculadora(context, totalVenda: total > 0 ? total : null),
-          icon: const Icon(Icons.calculate_outlined, color: Colors.white),
-        ),
         IconButton(key: const Key('operador'), onPressed: () => perguntarOperador(context), icon: const Icon(Icons.person_outline, color: Colors.white)),
       ]),
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 20), children: [
           visor,
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           acoes,
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           teclado,
           formas,
+          trocoBox,
           const SizedBox(height: 10),
           botao,
           const SizedBox(height: 10),
@@ -385,6 +546,50 @@ class _EscolherState extends State<_Escolher> {
           ]),
         ),
       ]),
+    );
+  }
+}
+
+
+/// Botão de histórico no visor do Caixa (com quantos itens há nos últimos 10 min).
+class _BotaoHistorico extends StatefulWidget {
+  const _BotaoHistorico({required this.onUsar});
+  final ValueChanged<int> onUsar;
+  @override
+  State<_BotaoHistorico> createState() => _BotaoHistoricoState();
+}
+
+class _BotaoHistoricoState extends State<_BotaoHistorico> {
+  StreamSubscription<void>? _sub;
+  Timer? _t;
+  @override
+  void initState() {
+    super.initState();
+    final h = context.lojaSemOuvir.historicoCalc;
+    _sub = h.mudou.listen((_) => mounted ? setState(() {}) : null);
+    unawaited(h.carregar().then((_) => mounted ? setState(() {}) : null));
+    _t = Timer.periodic(const Duration(seconds: 30), (_) async {
+      await h.purgar();
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = context.lojaSemOuvir.historicoCalc.itens.length;
+    return TextButton.icon(
+      key: const Key('abrir-historico'),
+      style: TextButton.styleFrom(foregroundColor: Cores.lima, visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
+      onPressed: () => mostrarHistoricoCalc(context, onUsar: widget.onUsar),
+      icon: const Icon(Icons.history, size: 18),
+      label: Text(n > 0 ? 'Histórico ($n)' : 'Histórico', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
     );
   }
 }

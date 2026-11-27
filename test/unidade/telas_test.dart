@@ -56,7 +56,7 @@ void main() {
     await t.tap(find.byKey(const Key('operador-agora-nao')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('lucro-dia')), findsOneWidget);
-    for (final k in ['1', '2', '5', '0']) {
+    for (final k in ['1', '2', ',', '5']) {
       await t.tap(find.byKey(Key('tecla-$k')));
     }
     await t.pump();
@@ -182,33 +182,116 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('Calculadora e troco: conta vira total do troco, notas, falta, histórico; abre do Caixa com o total da venda', (t) async {
+  testWidgets('Caixa com calculadora e troco na tela inicial: soma, total, pago, troco, registrar e limpar', (t) async {
+    final l = await lojaFalsa();
+    l.operador = 'Ana';
+    await abrir(t, l, tamanho: const Size(412, 915));
+    Future<void> ver(Key k) async {
+      for (var i = 0; i < 4 && find.byKey(k).evaluate().isEmpty; i++) {
+        await t.drag(find.byType(Scrollable).first, const Offset(0, 500));
+        await t.pumpAndSettle();
+      }
+      await t.ensureVisible(find.byKey(k));
+      await t.pumpAndSettle();
+    }
+    Future<void> teclas(String s) async {
+      for (final k in s.split(' ')) {
+        await ver(Key('tecla-$k'));
+        await t.tap(find.byKey(Key('tecla-$k')));
+        await t.pump();
+      }
+    }
+    Future<String> txt(String k) async {
+      await ver(Key(k));
+      return t.widget<Text>(find.byKey(Key(k))).data!;
+    }
+    // 5,49 + 12 + 2 × 3,50 = 24,49
+    await teclas('5 , 4 9 + 1 2 + 2 × 3 , 5');
+    await t.pumpAndSettle();
+    expect(await txt('total'), 'R\$ 24,49');
+    expect(await txt('conta-caixa'), '5,49 + 12 + 2 × 3,5 =');
+    // Pix/Cartão: sem linha de troco
+    await t.tap(find.text('Pix'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('troco-caixa')), findsNothing);
+    await t.tap(find.text('Dinheiro'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('troco-caixa')), findsOneWidget);
+    // pagou 20: falta 4,49
+    await ver(const Key('nota-20'));
+    await t.tap(find.byKey(const Key('nota-20')));
+    await t.pumpAndSettle();
+    expect(find.text('FALTA'), findsOneWidget);
+    expect(await txt('troco-valor'), 'R\$ 4,49');
+    // + 10 = 30: troco 5,51
+    await ver(const Key('nota-10'));
+    await t.tap(find.byKey(const Key('nota-10')));
+    await t.pumpAndSettle();
+    expect(find.text('TROCO'), findsOneWidget);
+    expect(await txt('troco-valor'), 'R\$ 5,51');
+    expect(await txt('pago-caixa'), 'R\$ 30,00 (20 + 10)');
+    expect(find.byKey(const Key('troco-notas')), findsOneWidget);
+    // digitar o pago
+    await ver(const Key('pago-digitar'));
+    await t.tap(find.byKey(const Key('pago-digitar')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('pago-campo')), '50');
+    await t.tap(find.byKey(const Key('pago-ok')));
+    await t.pumpAndSettle();
+    expect(await txt('troco-valor'), 'R\$ 25,51');
+    // registrar: usa o total calculado, grava recebido/troco e limpa para o próximo cliente
+    await ver(const Key('registrar'));
+    await t.tap(find.byKey(const Key('registrar')));
+    await t.pumpAndSettle();
+    final d = l.fila.lastWhere((o) => o['tipo'] == 'venda')['dados'] as Map;
+    expect(d['total'], 24.49);
+    expect(d['forma'], 'dinheiro');
+    expect(d['recebido'], 50.0);
+    expect(d['troco'], 25.51);
+    await ver(const Key('total'));
+    expect(await txt('total'), 'R\$ 0,00');
+    expect(find.byKey(const Key('conta-caixa')), findsNothing);
+    expect(find.byKey(const Key('troco-valor')), findsNothing);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    expect(l.historicoCalc.itens.first.tipo, 'troco');
+    expect(l.historicoCalc.itens.first.troco, 2551);
+    // "=" grava a conta; número depois do "=" começa conta nova
+    await teclas('8 + 2 =');
+    await t.pumpAndSettle();
+    expect(await txt('total'), 'R\$ 10,00');
+    await teclas('3');
+    await t.pumpAndSettle();
+    expect(await txt('total'), 'R\$ 3,00');
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    expect(l.historicoCalc.itens.first.texto, '8 + 2 =');
+    // histórico abre pelo visor e apaga em 10 min
+    await ver(const Key('abrir-historico'));
+    await t.tap(find.byKey(const Key('abrir-historico')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('calc-historico')), findsOneWidget);
+    expect(find.text('apaga em 10 min'), findsNWidgets(2));
+    expect(find.text('Troco R\$ 25,51'), findsOneWidget);
+    await t.tap(find.text('usar').first);
+    await t.pumpAndSettle();
+    expect(await txt('total'), 'R\$ 10,00');
+    // pagou menos: pede confirmação
+    await t.tap(find.text('Dinheiro'));
+    await t.pumpAndSettle();
+    await ver(const Key('nota-5'));
+    await t.tap(find.byKey(const Key('nota-5')));
+    await t.pumpAndSettle();
+    await ver(const Key('registrar'));
+    await t.tap(find.byKey(const Key('registrar')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('falta R\$ 5,00'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Tela Calculadora e troco: conta vira total do troco, notas, falta, histórico', (t) async {
     final l = await lojaFalsa();
     l.operador = 'Ana';
     await abrir(t, l);
-    // venda de 12,50 no caixa → abre a calculadora já com o total
-    for (final k in ['1', '2', '5', '0']) {
-      await t.tap(find.byKey(Key('tecla-$k')));
-    }
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('abrir-calculadora')));
-    await t.pumpAndSettle();
-    expect(find.text('TOTAL DA VENDA'), findsOneWidget);
-    await t.ensureVisible(find.byKey(const Key('calc-resultado')));
-    await t.pumpAndSettle();
-    expect(t.widget<Text>(find.byKey(const Key('calc-resultado'))).data, 'R\$ 12,50');
-    await t.ensureVisible(find.byKey(const Key('nota-20')));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('nota-20')));
-    await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(const Key('troco-valor')));
-    await t.pumpAndSettle();
-    expect(t.widget<Text>(find.byKey(const Key('troco-valor'))).data, 'R\$ 7,50');
-    // fecha: o carrinho/valor do Caixa continua lá
-    await t.tap(find.byKey(const Key('calc-fechar')));
-    await t.pumpAndSettle();
-    expect(t.widget<Text>(find.byKey(const Key('total'))).data, 'R\$ 12,50');
-
     // pela navegação: soma de itens → o resultado já é o total do troco
     await t.tap(find.byKey(const Key('nav-mais')));
     await t.pumpAndSettle();
@@ -261,11 +344,11 @@ void main() {
     await t.pumpAndSettle();
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await t.pumpAndSettle();
-    // troco da venda (gravado ao fechar), a conta "=" e o troco do "Próximo cliente"
-    expect(l.historicoCalc.itens.map((i) => i.troco ?? i.resultado).toList(), [772, 1278, 750]);
+    // a conta "=" e o troco do "Próximo cliente"
+    expect(l.historicoCalc.itens.map((i) => i.troco ?? i.resultado).toList(), [772, 1278]);
     await t.ensureVisible(find.byKey(const Key('calc-historico')));
     expect(find.text('Troco R\$ 7,72'), findsOneWidget);
-    expect(find.text('apaga em 10 min'), findsNWidgets(3));
+    expect(find.text('apaga em 10 min'), findsNWidgets(2));
     await t.tap(find.byKey(const Key('historico-limpar')));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await t.pumpAndSettle();

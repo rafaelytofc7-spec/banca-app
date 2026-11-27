@@ -449,71 +449,132 @@ class _TelaCalculadoraState extends State<TelaCalculadora> with WidgetsBindingOb
     );
   }
 
-  Widget _historico() {
-    final h = context.loja.historicoCalc;
-    return Container(
-      key: const Key('calc-historico'),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Cores.fundo2, borderRadius: BorderRadius.circular(22)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Expanded(child: Text('Histórico', style: titulo(17))),
-          TextButton.icon(
-            key: const Key('historico-limpar'),
-            onPressed: h.itens.isEmpty ? null : () async {
-              await h.limpar();
-              if (mounted) setState(() {});
-            },
-            icon: const Icon(Icons.delete_outline, size: 18),
-            label: const Text('Limpar'),
-          ),
-        ]),
-        const Text('Só neste aparelho. Cada conta some sozinha 10 minutos depois.', style: TextStyle(color: Cores.sub, fontSize: 12)),
-        const SizedBox(height: 6),
-        if (h.itens.isEmpty)
-          const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('Nada nos últimos 10 minutos.', style: TextStyle(color: Cores.sub)))
-        else
-          for (final i in h.itens)
-            Padding(
-              key: Key('hist-${i.id}'),
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(i.tipo == 'troco' ? Icons.payments_outlined : Icons.calculate_outlined, color: Cores.berinjela, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    if (i.tipo == 'troco') ...[
-                      Text(
-                        i.troco! >= 0 ? 'Troco ${brlC(i.troco!)}' : 'Faltou ${brlC(-i.troco!)}',
-                        style: titulo(15, peso: FontWeight.w700, cor: i.troco! >= 0 ? Cores.tinta : Cores.erro),
-                      ),
-                      Text('Total ${brlC(i.total!)} · pago ${brlC(i.pago!)}${i.texto != 'Venda' ? ' · ${i.texto}' : ''}',
-                          style: const TextStyle(color: Cores.sub, fontSize: 13)),
-                    ] else ...[
-                      Text(i.texto, style: const TextStyle(color: Cores.sub, fontSize: 13)),
-                      Text(brlC(i.resultado ?? 0), style: titulo(15, peso: FontWeight.w700)),
-                    ],
-                  ]),
-                ),
-                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text(_hora(i.criado), style: const TextStyle(color: Cores.sub, fontSize: 12)),
-                  Text('apaga em ${h.minutosRestantes(i)} min', style: const TextStyle(color: Cores.tangerina, fontSize: 11, fontWeight: FontWeight.w600)),
-                  if (i.tipo == 'conta')
-                    InkWell(
-                      onTap: () => setState(() {
-                        conta.definir(i.resultado ?? 0);
-                        alvo = _Alvo.conta;
-                        daVenda = false;
-                        _mudouTroco();
-                      }),
-                      child: const Padding(padding: EdgeInsets.only(top: 2), child: Text('usar', style: TextStyle(color: Cores.berinjela, fontWeight: FontWeight.w700, fontSize: 12))),
-                    ),
-                ]),
-              ]),
-            ),
-      ]),
-    );
+  Widget _historico() => HistoricoCalcPainel(
+        onUsar: (c) => setState(() {
+          conta.definir(c);
+          alvo = _Alvo.conta;
+          daVenda = false;
+          _mudouTroco();
+        }),
+      );
+
+}
+
+
+/// Histórico local da calculadora/troco (apaga cada item 10 min depois). Usado no Caixa e na Calculadora.
+class HistoricoCalcPainel extends StatefulWidget {
+  const HistoricoCalcPainel({super.key, this.onUsar, this.fundo = Cores.fundo2});
+  final ValueChanged<int>? onUsar;
+  final Color fundo;
+  @override
+  State<HistoricoCalcPainel> createState() => _HistoricoCalcPainelState();
+}
+
+class _HistoricoCalcPainelState extends State<HistoricoCalcPainel> {
+  late final HistoricoCalc h = context.lojaSemOuvir.historicoCalc;
+  Timer? _relogio;
+  StreamSubscription<void>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = h.mudou.listen((_) => mounted ? setState(() {}) : null);
+    unawaited(h.carregar().then((_) => mounted ? setState(() {}) : null));
+    _relogio = Timer.periodic(const Duration(seconds: 15), (_) async {
+      await h.purgar();
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _relogio?.cancel();
+    _sub?.cancel();
+    super.dispose();
   }
 
   String _hora(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const Key('calc-historico'),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: widget.fundo, borderRadius: BorderRadius.circular(22)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(child: Text('Histórico', style: titulo(17))),
+            TextButton.icon(
+              key: const Key('historico-limpar'),
+              onPressed: h.itens.isEmpty ? null : () async {
+                await h.limpar();
+                if (mounted) setState(() {});
+              },
+              icon: const Icon(Icons.delete_outline, size: 18),
+              label: const Text('Limpar'),
+            ),
+          ]),
+          const Text('Só neste aparelho. Cada conta some sozinha 10 minutos depois.', style: TextStyle(color: Cores.sub, fontSize: 12)),
+          const SizedBox(height: 6),
+          if (h.itens.isEmpty)
+            const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('Nada nos últimos 10 minutos.', style: TextStyle(color: Cores.sub)))
+          else
+            for (final i in h.itens)
+              Padding(
+                key: Key('hist-${i.id}'),
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(i.tipo == 'troco' ? Icons.payments_outlined : Icons.calculate_outlined, color: Cores.berinjela, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (i.tipo == 'troco') ...[
+                        Text(
+                          i.troco! >= 0 ? 'Troco ${brlC(i.troco!)}' : 'Faltou ${brlC(-i.troco!)}',
+                          style: titulo(15, peso: FontWeight.w700, cor: i.troco! >= 0 ? Cores.tinta : Cores.erro),
+                        ),
+                        Text('Total ${brlC(i.total!)} · pago ${brlC(i.pago!)}${i.texto != 'Venda' ? ' · ${i.texto}' : ''}',
+                            style: const TextStyle(color: Cores.sub, fontSize: 13)),
+                      ] else ...[
+                        Text(i.texto, style: const TextStyle(color: Cores.sub, fontSize: 13)),
+                        Text(brlC(i.resultado ?? 0), style: titulo(15, peso: FontWeight.w700)),
+                      ],
+                    ]),
+                  ),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(_hora(i.criado), style: const TextStyle(color: Cores.sub, fontSize: 12)),
+                    Text('apaga em ${h.minutosRestantes(i)} min', style: const TextStyle(color: Cores.tangerina, fontSize: 11, fontWeight: FontWeight.w600)),
+                    if (i.tipo == 'conta' && widget.onUsar != null)
+                      InkWell(
+                        onTap: () => widget.onUsar!(i.resultado ?? 0),
+                        child: const Padding(padding: EdgeInsets.only(top: 2), child: Text('usar', style: TextStyle(color: Cores.berinjela, fontWeight: FontWeight.w700, fontSize: 12))),
+                      ),
+                  ]),
+                ]),
+              ),
+        ]),
+      );
 }
+
+/// Abre o histórico numa folha de baixo (botão no Caixa).
+Future<void> mostrarHistoricoCalc(BuildContext context, {ValueChanged<int>? onUsar}) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Cores.fundo,
+      builder: (c) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        maxChildSize: 0.92,
+        builder: (c, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(14, 0, 14, 24), children: [
+          HistoricoCalcPainel(
+            fundo: Colors.white,
+            onUsar: onUsar == null
+                ? null
+                : (v) {
+                    Navigator.pop(c);
+                    onUsar(v);
+                  },
+          ),
+        ]),
+      ),
+    );
