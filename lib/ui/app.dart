@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../nucleo/config.dart';
 import '../nucleo/loja.dart';
 import '../telas/ajustes.dart';
+import '../telas/calendario.dart';
 import '../telas/caixa.dart';
 import '../telas/chegou.dart';
 import '../telas/contagem.dart';
@@ -16,12 +17,13 @@ import '../telas/relatorios.dart';
 import 'comum.dart';
 import 'tema.dart';
 
-enum Tela { painel, caixa, produtos, chegou, encomendas, promocoes, precos, relatorios, fornecedores, contagem, ajustes, mais }
+enum Tela { painel, calendario, caixa, produtos, chegou, encomendas, promocoes, precos, relatorios, fornecedores, contagem, ajustes, mais }
 
 const soAdmin = {Tela.painel, Tela.fornecedores, Tela.contagem, Tela.promocoes, Tela.precos};
 
 const nomesTela = {
   Tela.painel: ('Painel', Icons.dashboard_outlined),
+  Tela.calendario: ('Calendário de vendas', Icons.calendar_view_month),
   Tela.caixa: ('Caixa', Icons.point_of_sale),
   Tela.produtos: ('Produtos', Icons.eco_outlined),
   Tela.chegou: ('Chegou mercadoria', Icons.inventory_2_outlined),
@@ -94,6 +96,7 @@ class CascaState extends State<Casca> {
 
   Widget corpo(Tela t) => switch (t) {
         Tela.painel => const TelaPainel(),
+        Tela.calendario => const TelaCalendario(),
         Tela.caixa => const TelaCaixa(),
         Tela.produtos => const TelaProdutos(),
         Tela.chegou => const TelaChegou(),
@@ -194,7 +197,7 @@ class TelaMais extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.loja;
-    final itens = [Tela.painel, Tela.promocoes, Tela.precos, Tela.relatorios, Tela.fornecedores, Tela.contagem, Tela.ajustes]
+    final itens = [Tela.painel, Tela.calendario, Tela.promocoes, Tela.precos, Tela.relatorios, Tela.fornecedores, Tela.contagem, Tela.ajustes]
         .where((x) => l.admin || !soAdmin.contains(x));
     return Column(children: [
       const Topo(titulo_: 'Mais'),

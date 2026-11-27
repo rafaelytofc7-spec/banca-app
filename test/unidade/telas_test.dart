@@ -16,7 +16,7 @@ Future<Loja> lojaFalsa({String papel = 'caixa', String plataforma = 'android'}) 
     cliente: SupabaseClient('http://127.0.0.1:9', 'x', authOptions: const AuthClientOptions(autoRefreshToken: false)),
     loja: 'ensaio',
     plataforma: plataforma,
-    versaoCode: 40100,
+    versaoCode: 40200,
     chaveVersao: 'banca-$plataforma',
   );
   l.simularOffline = true;
@@ -110,6 +110,43 @@ void main() {
     await t.tap(find.byKey(const Key('forn-salvar')));
     await t.pumpAndSettle();
     expect(a.fila.any((o) => o['tipo'] == 'fornecedor' && (o['dados'] as Map)['nome'] == 'Sítio B'), isTrue);
+  });
+
+  testWidgets('Calendário: Caixa vê o mês, as semanas, o ano e a lista de vendas do dia', (t) async {
+    final l = await lojaFalsa();
+    await abrir(t, l);
+    await t.tap(find.byKey(const Key('operador-agora-nao')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('nav-mais')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('mais-calendario')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('grade-mes')), findsOneWidget);
+    expect(find.byKey(const Key('total-geral')), findsOneWidget);
+    expect(find.textContaining('desde o início'), findsOneWidget);
+    expect(find.byKey(const Key('medias-mes')), findsOneWidget);
+    expect(find.textContaining('R\$ 10,00'), findsWidgets);
+    await t.ensureVisible(find.byKey(Key('dia-${diaSP()}')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(Key('dia-${diaSP()}')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('dia-resumo')), findsOneWidget);
+    expect(find.byKey(const Key('soma-dia')), findsOneWidget);
+    expect(find.textContaining('1 vendas · R\$ 10,00'), findsOneWidget);
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('soma-dia')), findsNothing);
+    await t.drag(find.byKey(const Key('calendario')), const Offset(0, 3000));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Semanas'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('medias-semana')), findsOneWidget);
+    expect(find.byKey(const Key('soma-semanas')), findsOneWidget);
+    await t.tap(find.text('Ano'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('medias-ano')), findsOneWidget);
+    expect(find.byKey(const Key('soma-ano')), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('Versão antiga: tela de atualização obrigatória', (t) async {

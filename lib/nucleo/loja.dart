@@ -855,6 +855,57 @@ class Loja extends ChangeNotifier {
     }
   }
 
+  // ---------- calendário de vendas ----------
+  /// Totais por dia (São Paulo, só ativas) do servidor + vendas deste aparelho que ainda estão na fila.
+  /// Sem internet: usa só a cópia local (últimos ~35 dias).
+  Future<({List<Linha> dias, bool doServidor})> vendasPorDia() async {
+    final porDia = <String, Linha>{};
+    var doServidor = false;
+    try {
+      if (simularOffline) throw Exception('offline');
+      final r = await cliente.rpc('v3_vendas_por_dia', params: {'p_loja': loja});
+      for (final x in (r as List)) {
+        final m = Linha.from(x as Map);
+        porDia['${m['dia']}'.substring(0, 10)] = {'dia': '${m['dia']}'.substring(0, 10), 'vendas': (m['vendas'] as num).toInt(), 'total': n0(m['total'])};
+      }
+      doServidor = true;
+    } catch (_) {}
+    for (final v in vendas.values) {
+      if (v['excluido'] == true) continue;
+      if (doServidor && v['_pendente'] != true) continue;
+      final d = diaSP(v['criado_em']);
+      final a = porDia[d] ?? {'dia': d, 'vendas': 0, 'total': 0.0};
+      porDia[d] = {'dia': d, 'vendas': (a['vendas'] as int) + 1, 'total': r2(n0(a['total']) + n0(v['total']))};
+    }
+    return (dias: porDia.values.toList(), doServidor: doServidor);
+  }
+
+  /// Vendas ativas de um dia (São Paulo), mais antigas primeiro.
+  Future<List<Linha>> vendasDoDia(String dia) async {
+    final ini = DateTime.parse('${dia}T03:00:00Z');
+    final fim = ini.add(const Duration(days: 1));
+    final out = <String, Linha>{};
+    try {
+      if (simularOffline) throw Exception('offline');
+      final r = await cliente
+          .from('v3_vendas')
+          .select('id,total,forma,operador,criado_em,origem,tem_itens,excluido')
+          .eq('loja_id', loja)
+          .eq('excluido', false)
+          .gte('criado_em', ini.toIso8601String())
+          .lt('criado_em', fim.toIso8601String())
+          .order('criado_em')
+          .limit(2000);
+      for (final x in r) {
+        out[x['id'] as String] = Linha.from(x);
+      }
+    } catch (_) {}
+    for (final v in vendas.values) {
+      if (v['excluido'] != true && diaSP(v['criado_em']) == dia) out.putIfAbsent(v['id'], () => v);
+    }
+    return out.values.toList()..sort((a, b) => DateTime.parse(a['criado_em']).compareTo(DateTime.parse(b['criado_em'])));
+  }
+
   // ---------- operador (quem está no caixa) ----------
   void definirOperador(String nome) {
     final nn = nome.trim().length > 40 ? nome.trim().substring(0, 40) : nome.trim();

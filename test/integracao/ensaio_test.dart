@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:banca/nucleo/banco.dart';
 import 'package:banca/nucleo/calc.dart';
+import 'package:banca/nucleo/calendario.dart';
 import 'package:banca/nucleo/loja.dart';
 import 'package:banca/nucleo/produtos.dart';
 import 'package:banca/nucleo/util.dart';
@@ -227,5 +228,49 @@ void main() {
     caixa.descartarOp(caixa.fila.single['id']);
     admin.enfileirar('promocao', {'produto_id': pid, 'preco': null});
     await admin.enviarFila();
+  });
+
+  test('Calendário: totais por dia do servidor = soma das vendas ativas (todo o histórico); semana, mês, ano e total geral', () async {
+    await caixa.enviarFila();
+    final r = await caixa.vendasPorDia();
+    expect(r.doServidor, isTrue);
+    final cal = Calendario.deLinhas(r.dias);
+    // conta na mão, baixando todas as vendas ativas em páginas
+    final porDia = <String, (int, int)>{};
+    for (var de = 0;; de += 1000) {
+      final pg = await cCaixa.from('v3_vendas').select('id,total,criado_em').eq('loja_id', lojaTeste).eq('excluido', false).order('id').range(de, de + 999);
+      for (final v in pg) {
+        final d = diaSP(v['criado_em'] as String);
+        final a = porDia[d] ?? (0, 0);
+        porDia[d] = (a.$1 + 1, a.$2 + ((v['total'] as num) * 100).round());
+      }
+      if (pg.length < 1000) break;
+    }
+    final nTot = porDia.values.fold<int>(0, (s, x) => s + x.$1);
+    final cTot = porDia.values.fold<int>(0, (s, x) => s + x.$2);
+    expect(nTot, greaterThan(7000));
+    expect(cal.geral.n, nTot);
+    expect((cal.geral.total * 100).round(), cTot);
+    expect(cal.dias.length, porDia.length);
+    for (final e in porDia.entries) {
+      expect(cal.dia(e.key).n, e.value.$1, reason: e.key);
+      expect((cal.dia(e.key).total * 100).round(), e.value.$2, reason: e.key);
+    }
+    // mês, semana, ano conferidos contra a soma dos dias
+    final hoje = dataDe(diaSP());
+    final m = cal.mes(hoje.year, hoje.month);
+    final esperadoMes = porDia.entries.where((e) => e.key.startsWith(diaSP().substring(0, 7))).fold<int>(0, (s, e) => s + e.value.$2);
+    expect((m.total * 100).round(), esperadoMes);
+    final dom = inicioSemana(hoje);
+    final diasSem = [for (var k = 0; k < 7; k++) diaDe(dom.add(Duration(days: k)))];
+    expect((cal.semana(dom).total * 100).round(), diasSem.fold<int>(0, (s, d) => s + (porDia[d]?.$2 ?? 0)));
+    expect((cal.ano(hoje.year).total * 100).round(), porDia.entries.where((e) => e.key.startsWith('${hoje.year}-')).fold<int>(0, (s, e) => s + e.value.$2));
+    // lista do dia: mesma soma que o calendário
+    final diasComVenda = porDia.keys.toList()..sort();
+    for (final d in [diasComVenda.first, diasComVenda[diasComVenda.length ~/ 2], diasComVenda.last]) {
+      final vs = await caixa.vendasDoDia(d);
+      expect(vs.length, porDia[d]!.$1, reason: d);
+      expect(vs.fold<int>(0, (s, v) => s + ((v['total'] as num) * 100).round()), porDia[d]!.$2, reason: d);
+    }
   });
 }
