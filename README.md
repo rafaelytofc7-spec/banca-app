@@ -17,9 +17,9 @@ sugestões de promoção, encomendas, contagem inicial de estoque, relatório di
 ## Baixar
 
 - Android: [Releases](https://github.com/rafaelytofc7-spec/banca-app/releases/latest)
-  - `Banca-1.4.0-arm64-v8a.apk` (~30 MB, quase todo celular de 2017 para cá)
-  - `Banca-1.4.0-armeabi-v7a.apk` (~26 MB, celulares antigos/32 bits)
-  - `Banca-1.4.0.apk` (~82 MB, universal — serve em qualquer um)
+  - `Banca-1.4.1-arm64-v8a.apk` (~30 MB, quase todo celular de 2017 para cá)
+  - `Banca-1.4.1-armeabi-v7a.apk` (~26 MB, celulares antigos/32 bits)
+  - `Banca-1.4.1.apk` (~82 MB, universal — serve em qualquer um)
 - Painel no PC (navegador): https://rafaelytofc7-spec.github.io/banca-app/ (entra com convite QR ou código de recuperação de Admin)
 - Versão de teste (loja de ensaio): https://rafaelytofc7-spec.github.io/banca-app/teste/
 - Windows (.exe): o build automático está em [`ci/windows.yml`](ci/windows.yml). Para ativar, mova para `.github/workflows/` (precisa da permissão `workflow`) e cadastre os segredos `SUPABASE_KEY`, `BANCA_LOJA` e `BANCA_NOME_LOJA`.
