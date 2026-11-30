@@ -31,7 +31,7 @@ class TelaCaixa extends StatefulWidget {
 class _TelaCaixaState extends State<TelaCaixa> {
   final carrinho = <ItemCarrinho>[];
   /// Venda rápida agora é uma conta: 5,49 + 12 × 2 ...
-  final conta = Expressao();
+  final conta = Expressao(centavos: true);
   bool _aposIgual = false;
   /// Dinheiro: notas que o cliente deu (centavos) ou valor digitado.
   final pagoNotas = <int>[];
@@ -252,7 +252,8 @@ class _TelaCaixaState extends State<TelaCaixa> {
       final op = const {'÷', '×', '−', '+', '%'}.contains(t);
       final igual = t == '=';
       final limpa = t == 'C' || t == '<';
-      return Material(
+      final apagada = t == ',' && !conta.aceitaVirgula; // vírgula automática (centavos)
+      return Opacity(opacity: apagada ? 0.35 : 1, child: Material(
         color: igual ? Cores.tangerina : (op ? Cores.berinjela : (limpa ? Cores.fundo3 : Colors.white)),
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
@@ -268,7 +269,7 @@ class _TelaCaixaState extends State<TelaCaixa> {
             ),
           ),
         ),
-      );
+      ));
     }
 
     final teclado = Column(key: const Key('teclado-caixa'), children: [

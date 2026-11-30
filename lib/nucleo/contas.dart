@@ -76,14 +76,53 @@ String numBr(String s) {
 const operadores = {'+', '−', '×', '÷'};
 
 /// Expressão da calculadora (tokens: números com vírgula, "10%" ou operadores + − × ÷).
+///
+/// [centavos] = modo caixa registradora: os dígitos entram pelos centavos
+/// (1, 2, 5 → 1,25; 5, 0, 0 → 5,00). Exceção: o número logo depois de × ou ÷ é uma
+/// QUANTIDADE (3,50 × 2 = 7,00; 10,00 ÷ 4 = 2,50) e aceita vírgula (× 1,5 kg).
 class Expressao {
+  Expressao({this.centavos = false});
+  final bool centavos;
   final List<String> tokens = [];
+
+  /// O número no fim (ou o próximo a ser digitado) entra pelos centavos?
+  bool get _emCentavos {
+    if (!centavos) return false;
+    final n = tokens.length;
+    final u = _ultimo;
+    if (u == null || _ehOp(u)) return !(u == '×' || u == '÷');
+    final antes = n >= 2 ? tokens[n - 2] : null;
+    return !(antes == '×' || antes == '÷');
+  }
+
+  /// A vírgula só serve na quantidade depois de × ou ÷ (no modo centavos ela é automática).
+  bool get aceitaVirgula => !_emCentavos;
+
+  static String _fmtCent(int c) => '${c ~/ 100},${(c % 100).toString().padLeft(2, '0')}';
+  static int _centDe(String t) => int.tryParse(t.replaceAll(',', '')) ?? 0;
 
   bool get vazia => tokens.isEmpty;
   bool _ehOp(String t) => operadores.contains(t);
   String? get _ultimo => tokens.isEmpty ? null : tokens.last;
 
   void digito(String d) {
+    if (_emCentavos) {
+      if (d == ',') return; // no modo centavos a vírgula é automática
+      final u = _ultimo;
+      if (u != null && u.endsWith('%')) return;
+      final novoNumero = u == null || _ehOp(u) || u.startsWith('-');
+      if (u != null && u.startsWith('-')) tokens.removeLast();
+      final novo = novoNumero ? d : u.replaceAll(',', '') + d;
+      final digitos = novo.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+      if (digitos.length > 11) return;
+      final t = _fmtCent(int.parse(digitos));
+      if (novoNumero) {
+        tokens.add(t);
+      } else {
+        tokens[tokens.length - 1] = t;
+      }
+      return;
+    }
     final u = _ultimo;
     if (u == null || _ehOp(u)) {
       tokens.add(d == ',' ? '0,' : d);
@@ -113,12 +152,26 @@ class Expressao {
   void porcento() {
     final u = _ultimo;
     if (u == null || _ehOp(u) || u.endsWith('%')) return;
+    if (_emCentavos) {
+      // digitou 1, 0 (aparece 0,10) e tocou % → 10%
+      tokens[tokens.length - 1] = '${_centDe(u)}%';
+      return;
+    }
     tokens[tokens.length - 1] = '$u%';
   }
 
   void apagar() {
     final u = _ultimo;
     if (u == null) return;
+    if (_emCentavos && !_ehOp(u) && !u.endsWith('%')) {
+      final c = _centDe(u) ~/ 10;
+      if (c == 0) {
+        tokens.removeLast();
+      } else {
+        tokens[tokens.length - 1] = _fmtCent(c);
+      }
+      return;
+    }
     if (_ehOp(u) || u.length <= 1 || u == '0,') {
       tokens.removeLast();
     } else {
@@ -132,7 +185,7 @@ class Expressao {
   void definir(int centavos) {
     tokens
       ..clear()
-      ..add(centavosParaTexto(centavos));
+      ..add(this.centavos && centavos >= 0 ? _fmtCent(centavos) : centavosParaTexto(centavos));
   }
 
   /// Texto para mostrar: "12 + 3,5 × 2".

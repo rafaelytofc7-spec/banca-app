@@ -56,7 +56,7 @@ void main() {
     await t.tap(find.byKey(const Key('operador-agora-nao')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('lucro-dia')), findsOneWidget);
-    for (final k in ['1', '2', ',', '5']) {
+    for (final k in ['1', '2', '5', '0']) {
       await t.tap(find.byKey(Key('tecla-$k')));
     }
     await t.pump();
@@ -205,11 +205,11 @@ void main() {
       await ver(Key(k));
       return t.widget<Text>(find.byKey(Key(k))).data!;
     }
-    // 5,49 + 12 + 2 × 3,50 = 24,49
-    await teclas('5 , 4 9 + 1 2 + 2 × 3 , 5');
+    // modo centavos: 5,49 + 12,00 + 3,50 × 2 (quantidade) = 24,49
+    await teclas('5 4 9 + 1 2 0 0 + 3 5 0 × 2');
     await t.pumpAndSettle();
     expect(await txt('total'), 'R\$ 24,49');
-    expect(await txt('conta-caixa'), '5,49 + 12 + 2 × 3,5 =');
+    expect(await txt('conta-caixa'), '5,49 + 12,00 + 3,50 × 2 =');
     // Pix/Cartão: sem linha de troco
     await t.tap(find.text('Pix'));
     await t.pumpAndSettle();
@@ -256,14 +256,14 @@ void main() {
     expect(l.historicoCalc.itens.first.tipo, 'troco');
     expect(l.historicoCalc.itens.first.troco, 2551);
     // "=" grava a conta; número depois do "=" começa conta nova
-    await teclas('8 + 2 =');
+    await teclas('8 0 0 + 2 0 0 =');
     await t.pumpAndSettle();
     expect(await txt('total'), 'R\$ 10,00');
     await teclas('3');
     await t.pumpAndSettle();
-    expect(await txt('total'), 'R\$ 3,00');
+    expect(await txt('total'), 'R\$ 0,03');
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    expect(l.historicoCalc.itens.first.texto, '8 + 2 =');
+    expect(l.historicoCalc.itens.first.texto, '8,00 + 2,00 =');
     // histórico abre pelo visor e apaga em 10 min
     await ver(const Key('abrir-historico'));
     await t.tap(find.byKey(const Key('abrir-historico')));
@@ -312,7 +312,7 @@ void main() {
         await t.pump();
       }
     }
-    await teclas('8 , 9 9 + 3 , 4 9 + 0 , 1 + 0 , 2');
+    await teclas('8 9 9 + 3 4 9 + 1 0 + 2 0');
     await t.pumpAndSettle();
     await ver(const Key('calc-resultado'));
     expect(t.widget<Text>(find.byKey(const Key('calc-resultado'))).data, 'R\$ 12,78');
@@ -335,7 +335,7 @@ void main() {
     await ver(const Key('troco-pago'));
     await t.tap(find.byKey(const Key('troco-pago')));
     await t.pump();
-    await teclas('2 0 , 5');
+    await teclas('2 0 5 0');
     await t.pumpAndSettle();
     await ver(const Key('troco-valor'));
     expect(t.widget<Text>(find.byKey(const Key('troco-valor'))).data, 'R\$ 7,72');

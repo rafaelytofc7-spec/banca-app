@@ -24,8 +24,8 @@ class TelaCalculadora extends StatefulWidget {
 }
 
 class _TelaCalculadoraState extends State<TelaCalculadora> with WidgetsBindingObserver {
-  final conta = Expressao();
-  final pagoDigitado = Expressao();
+  final conta = Expressao(centavos: true);
+  final pagoDigitado = Expressao(centavos: true);
   final notas = <int>[]; // notas tocadas (centavos)
   _Alvo alvo = _Alvo.conta;
   bool daVenda = false;
@@ -419,7 +419,7 @@ class _TelaCalculadoraState extends State<TelaCalculadora> with WidgetsBindingOb
                 padding: const EdgeInsets.all(4),
                 child: SizedBox(
                   height: altura,
-                  child: _botao(k, desligado: pago && const {'%', '÷', '×', '−', '+'}.contains(k)),
+                  child: _botao(k, desligado: (pago && const {'%', '÷', '×', '−', '+'}.contains(k)) || (k == ',' && !(pago ? pagoDigitado : conta).aceitaVirgula)),
                 ),
               ),
             ),

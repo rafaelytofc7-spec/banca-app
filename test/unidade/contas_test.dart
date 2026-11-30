@@ -1,8 +1,8 @@
 import 'package:banca/nucleo/contas.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-int? conta(String s) {
-  final e = Expressao();
+int? conta(String s, {bool centavos = false}) {
+  final e = Expressao(centavos: centavos);
   for (final ch in s.split('')) {
     if (ch == ' ') continue;
     if ('+−×÷'.contains(ch)) {
@@ -163,6 +163,72 @@ void main() {
       final h = novo();
       await h.carregar();
       expect(h.itens, isEmpty);
+    });
+  });
+
+  group('Modo centavos (caixa registradora): dígitos entram pelos centavos', () {
+    int? c(String s) => conta(s, centavos: true);
+    Expressao digitar(String s) {
+      final e = Expressao(centavos: true);
+      for (final ch in s.split('')) {
+        if (ch == ' ') continue;
+        if ('+−×÷'.contains(ch)) {
+          e.operador(ch);
+        } else if (ch == '%') {
+          e.porcento();
+        } else if (ch == '<') {
+          e.apagar();
+        } else {
+          e.digito(ch);
+        }
+      }
+      return e;
+    }
+
+    test('1, 2, 5 → 1,25; 5, 0, 0 → 5,00; 1 → 0,01', () {
+      expect(digitar('125').texto, '1,25');
+      expect(digitar('125').resultado, 125);
+      expect(digitar('500').texto, '5,00');
+      expect(digitar('500').resultado, 500);
+      expect(digitar('1').texto, '0,01');
+      expect(digitar('0').texto, '0,00');
+      expect(digitar('05').texto, '0,05');
+      expect(digitar('123456').texto, '1.234,56');
+    });
+    test('apagar tira o último dígito', () {
+      expect(digitar('125<').texto, '0,12');
+      expect(digitar('125<<').texto, '0,01');
+      expect(digitar('125<<<').vazia, isTrue);
+      expect(digitar('5,4,9').texto, '5,49', reason: 'vírgula não faz nada no modo centavos');
+    });
+    test('valores certos ao registrar (nada de 100×)', () {
+      expect(c('1250'), 1250); // R\$ 12,50
+      expect(c('549+1200'), 1749);
+      expect(c('10+20'), 30); // 0,10 + 0,20 = 0,30
+      expect(c('999−1'), 998);
+    });
+    test('× e ÷: o número depois é quantidade (aceita vírgula)', () {
+      expect(c('350×2'), 700);
+      expect(digitar('350×2').texto, '3,50 × 2');
+      expect(c('1000÷4'), 250);
+      expect(c('899×1,5'), 1349); // 13,485 → 13,49
+      expect(c('549+350×2+100'), 1349);
+      expect(digitar('350×2+1').texto, '3,50 × 2 + 0,01');
+    });
+    test('% vira porcentagem inteira (1, 0, % → 10%)', () {
+      expect(digitar('5000+10%').texto, '50,00 + 10%');
+      expect(c('5000+10%'), 5500);
+      expect(c('8000−25%'), 6000);
+    });
+    test('definir (resultado / total da venda) fica com 2 casas e continua a conta', () {
+      final e = Expressao(centavos: true)..definir(2790);
+      expect(e.texto, '27,90');
+      e.operador('+');
+      e.digito('1');
+      expect(e.resultado, 2791);
+    });
+    test('limite de dígitos', () {
+      expect(digitar('123456789012345').tokens.last.replaceAll(',', '').length, 11);
     });
   });
 }
